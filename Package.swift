@@ -14,9 +14,10 @@ let package = Package(
         .executable(name: "snapid-bench", targets: ["snapid-bench"]),
     ],
     targets: [
-        .systemLibrary(name: "CExpat"),
         .target(name: "CSnapIDRust"),
-        .target(name: "SnapIDCore", dependencies: ["CExpat", "CSnapIDRust"]),
+        .target(name: "SnapIDCore", dependencies: ["CSnapIDRust"], linkerSettings: [
+            .linkedLibrary("expat"),
+        ]),
         .executableTarget(name: "SnapID", dependencies: ["SnapIDCore"]),
         .executableTarget(name: "snapid-bench", dependencies: ["SnapIDCore"]),
         .testTarget(

@@ -1,4 +1,5 @@
 mod nef;
+mod xmp;
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 

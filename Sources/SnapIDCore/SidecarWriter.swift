@@ -1,3 +1,4 @@
+import CSnapIDRust
 import Darwin
 import Foundation
 
@@ -14,45 +15,21 @@ public enum SidecarWriter {
     }
 
     static func patch(_ data: Data, to target: Cull) throws -> Data {
-        let packet = try XMPPacket(data)
-        if packet.cull == target { return data }
-        guard var insertion = packet.insertion else { throw Failure.invalidPacket }
-        var additions = ""
-        var edits: [(Range<Int>, String)] = []
-        func set(_ field: XMPPacket.Field, _ value: String?) {
-            if let span = packet.fields[field] {
-                if let value { edits.append((span.value, value)) }
-                else { edits.append((span.whole, "")) }
-            } else if let value {
-                let preferred = field == .rating ? "xmp" : "xmpDM"
-                var prefix = preferred
-                var suffix = 0
-                while let bound = insertion.namespaces[prefix], bound != field.namespace {
-                    suffix += 1
-                    prefix = preferred + String(suffix)
-                }
-                if insertion.namespaces[prefix] == nil {
-                    additions += " xmlns:\(prefix)=\"\(field.namespace)\""
-                    insertion.namespaces[prefix] = field.namespace
-                }
-                additions += " \(prefix):\(field.rawValue)=\"\(value)\""
-            }
+        let flag: Int8 = switch target.flag {
+        case .reject: -1
+        case .none: 0
+        case .pick: 1
         }
-        if target.rating != packet.cull.rating { set(.rating, String(target.rating.rawValue)) }
-        if target.flag != packet.flag {
-            switch target.flag {
-            case .none: set(.pick, "0"); set(.good, nil)
-            case .pick: set(.pick, "1"); set(.good, "True")
-            case .reject: set(.pick, "-1"); set(.good, "False")
-            }
+        let result = data.withUnsafeBytes { bytes in
+            sid_xmp_patch(bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count,
+                          UInt8(target.rating.rawValue), flag)
         }
-        if !additions.isEmpty { edits.append((insertion.offset..<insertion.offset, additions)) }
-        var output = Data(data)
-        for (range, value) in edits.sorted(by: { $0.0.lowerBound > $1.0.lowerBound }) {
-            output.replaceSubrange(range, with: value.utf8)
+        defer { sid_xmp_free(result.bytes, result.len) }
+        try XMPPacket.check(result.status)
+        guard let bytes = result.bytes, (1...XMPPacket.limit).contains(result.len) else {
+            throw Failure.invalidPacket
         }
-        guard try XMPPacket(output).cull == target else { throw Failure.invalidPacket }
-        return output
+        return Data(bytes: bytes, count: result.len)
     }
 
     private static let blank = Data("""
