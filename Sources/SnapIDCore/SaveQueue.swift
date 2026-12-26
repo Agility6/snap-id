@@ -1,3 +1,4 @@
+import CSnapIDRust
 import Foundation
 import Observation
 
@@ -66,5 +67,17 @@ public final class SaveQueue {
     public func discardFailures() {
         failed.removeAll()
         errors.removeAll()
+    }
+}
+
+extension SidSaveCull {
+    init(_ cull: Cull) {
+        let flag: Int8 = switch cull.flag { case .none: 0; case .pick: 1; case .reject: -1 }
+        self.init(rating: UInt8(cull.rating.rawValue), flag: flag)
+    }
+
+    var value: Cull? {
+        guard let rating = Rating(rawValue: Int(rating)), (-1...1).contains(flag) else { return nil }
+        return Cull(rating: rating, flag: flag == 0 ? .none : flag == 1 ? .pick : .reject)
     }
 }
