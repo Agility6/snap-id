@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "cache.h"
 #include "nef.h"
 #include "save.h"
 #include "scan.h"

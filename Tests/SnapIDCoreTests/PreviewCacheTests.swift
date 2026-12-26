@@ -241,6 +241,23 @@ extension PreviewCacheTests {
         #expect(try await cache.fullResolution(at: 0).height == 2)
     }
 
+    @Test func oversizedNativeDeliverySurvivesInvalidSelectionUntilRetirement() async throws {
+        let cache = PreviewCache(count: 1, budget: 0) { _, tier in
+            guard tier == .browse else { throw DecodeError.unreadable }
+            return PreviewCache.Preview(image: bitmap(), pixels: CGSize(width: 5, height: 1))
+        }
+        await cache.select(0)
+        let frame = try await cache.image(at: 0)
+        #expect(await cache.select(-1) == nil)
+        #expect(await cache.select(Int.max) == nil)
+        #expect(try await cache.fullResolution(at: 0) === frame.image)
+        #expect(await cache.peakBytes == 0)
+        await cache.cancel()
+        await #expect(throws: CancellationError.self) { try await cache.image(at: 0) }
+        await #expect(throws: CancellationError.self) { try await cache.fullResolution(at: 0) }
+        #expect(frame.image.width == 5)
+    }
+
     @Test func nativeBrowseDoesNotDecodeTwice() async throws {
         let cache = PreviewCache(count: 1) { _, tier in
             guard tier == .browse else { throw DecodeError.unreadable }
