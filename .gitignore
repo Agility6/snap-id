@@ -5,3 +5,5 @@
 /rust/target/
 *.NEF
 *.nef
+.claude
+skills-lock.json
