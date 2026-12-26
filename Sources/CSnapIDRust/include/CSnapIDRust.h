@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include "nef.h"
 #include "save.h"
+#include "scan.h"
 #include "xmp.h"
 
 #define SID_ABI_VERSION 1u

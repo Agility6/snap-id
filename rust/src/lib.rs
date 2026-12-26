@@ -1,5 +1,6 @@
 mod nef;
 mod save;
+mod scan;
 mod xmp;
 
 use std::panic::{catch_unwind, AssertUnwindSafe};

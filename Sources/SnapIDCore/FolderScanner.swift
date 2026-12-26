@@ -1,4 +1,8 @@
+import CSnapIDRust
 import Foundation
+import ImageIO
+
+private func scanCancelled() -> UInt8 { Task.isCancelled ? 1 : 0 }
 
 public enum FolderScanner {
     public struct Issue: Sendable {
@@ -14,92 +18,126 @@ public enum FolderScanner {
     }
 
     private enum ScanError: Error {
-        case ambiguousSidecar
+        case invalidResponse, ambiguousSidecar, unreadableSidecar(Int32)
+    }
+
+    private static func check(_ status: Int32, folder: URL) throws {
+        switch Int(status) {
+        case SID_SCAN_OK: return
+        case SID_SCAN_CANCELLED: throw CancellationError()
+        case SID_SCAN_UNREADABLE: throw CocoaError(.fileReadUnknown, userInfo: [NSURLErrorKey: folder])
+        default: throw ScanError.invalidResponse
+        }
     }
 
     public static func scan(_ folder: URL) throws -> Scan {
-        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .isDirectoryKey, .isPackageKey]
-        let urls = try FileManager.default.contentsOfDirectory(
-            at: folder, includingPropertiesForKeys: Array(keys),
-            options: .skipsHiddenFiles
-        )
-        var subfolders: [URL] = []
-        var rawFiles: [URL] = []
-        var sidecars: [String: [URL]] = [:]
+        try Task.checkCancellation()
+        var listing = sid_scan_listing()
+        let status = Array(folder.path.utf8).withUnsafeBufferPointer {
+            sid_scan_list($0.baseAddress, $0.count, scanCancelled, &listing)
+        }
+        try check(status, folder: folder)
+        defer { sid_scan_free(listing.handle) }
+        guard let handle = listing.handle, let entries = listing.entries, listing.count >= 0 else {
+            throw ScanError.invalidResponse
+        }
+
+        // Keep the exact spelling for URL identity. Only the integer keys cross
+        // back to Rust, and only those keys use normalized strings.
+        var urls: [URL] = []
+        var keys: [Int] = []
+        var stems: [String: Int] = [:]
         var issues: [Issue] = []
-        for url in urls {
+        for entry in UnsafeBufferPointer(start: entries, count: listing.count) {
             try Task.checkCancellation()
-            let ext = url.pathExtension.lowercased()
-            guard url.hasDirectoryPath || ext == "nef" || ext == "xmp" else { continue }
-            do {
-                let values = try url.resourceValues(forKeys: keys)
-                if ext == "xmp", values.isSymbolicLink == true || values.isRegularFile != true {
-                    sidecars[url.deletingPathExtension().lastPathComponent, default: []].append(url)
-                    continue
+            guard let bytes = entry.name, entry.length > 0,
+                  let name = String(bytes: UnsafeBufferPointer(start: bytes, count: entry.length), encoding: .utf8)
+            else { throw ScanError.invalidResponse }
+            let kind = Int(entry.kind)
+            let directory = kind == SID_SCAN_FOLDER
+            let url = folder.appendingPathComponent(name, isDirectory: directory)
+            urls.append(url)
+            switch kind {
+            case SID_SCAN_STAT_ERROR: keys.append(1)
+            case SID_SCAN_RAW, SID_SCAN_XMP, SID_SCAN_FOLDER:
+                do {
+                    let values = try url.resourceValues(forKeys: directory ? [.isHiddenKey, .isPackageKey] : [.isHiddenKey])
+                    if values.isHidden == true || values.isPackage == true {
+                        keys.append(0)
+                        continue
+                    }
+                } catch {
+                    // A dangling link must still block its matching RAW.
+                    if kind != SID_SCAN_XMP {
+                        issues.append(Issue(url: url, error: error))
+                        keys.append(0)
+                        continue
+                    }
                 }
-                guard values.isSymbolicLink != true else { continue }
-                if values.isDirectory == true, values.isPackage != true { subfolders.append(url) }
-                guard values.isRegularFile == true else { continue }
-                if ext == "nef" {
-                    rawFiles.append(url)
+                if directory {
+                    keys.append(1)
                 } else {
-                    sidecars[url.deletingPathExtension().lastPathComponent, default: []].append(url)
+                    let stem = url.deletingPathExtension().lastPathComponent.precomposedStringWithCanonicalMapping
+                    let key = stems[stem] ?? stems.count + 1
+                    stems[stem] = key
+                    keys.append(key)
                 }
-            } catch {
-                issues.append(Issue(url: url, error: error))
+            default: throw ScanError.invalidResponse
             }
         }
 
+        var result = sid_scan_result()
+        let runStatus = keys.withUnsafeBufferPointer {
+            sid_scan_run(handle, $0.baseAddress, $0.count, scanCancelled, &result)
+        }
+        try check(runStatus, folder: folder)
+        guard let rows = result.rows, (0...urls.count).contains(result.count),
+              (0...result.count).contains(result.rating_count) else { throw ScanError.invalidResponse }
         var photos: [Photo] = []
         var culls: [PhotoID: Cull] = [:]
-        var ratingCount = 0
-        let rawsByStem = Dictionary(grouping: rawFiles, by: { $0.deletingPathExtension().lastPathComponent })
-        for raw in rawFiles {
+        var subfolders: [URL] = []
+        for row in UnsafeBufferPointer(start: rows, count: result.count) {
             try Task.checkCancellation()
-            let base = raw.deletingPathExtension()
-            let matches = sidecars[base.lastPathComponent] ?? []
-            let sidecar = matches.count == 1 ? matches[0] : base.appendingPathExtension("xmp")
-            let id = PhotoID(rawURL: raw)
-            let header: Data
-            do {
-                header = try prefix(of: raw, limit: 64 * 1024)
-            } catch {
-                issues.append(Issue(url: raw, error: error))
+            guard urls.indices.contains(row.index), urls.indices.contains(row.sidecar) else { throw ScanError.invalidResponse }
+            let url = urls[row.index]
+            let sidecar = row.sidecar == row.index ? url.deletingPathExtension().appendingPathExtension("xmp") : urls[row.sidecar]
+            let state: Photo.SidecarState
+            let error: Error?
+            switch Int(row.state) {
+            case SID_SCAN_DIRECTORY:
+                subfolders.append(url)
                 continue
+            case SID_SCAN_ENTRY_ERROR, SID_SCAN_RAW_ERROR:
+                issues.append(Issue(url: url, error: CocoaError(.fileReadUnknown)))
+                continue
+            case SID_SCAN_MISSING: state = .missing; error = nil
+            case SID_SCAN_EXISTING: state = .existing; error = nil
+            case SID_SCAN_AMBIGUOUS: state = .blocked; error = ScanError.ambiguousSidecar
+            case SID_SCAN_UNSAFE: state = .blocked; error = SidecarWriter.Failure.unsafeFile
+            case SID_SCAN_READ_ERROR: state = .blocked; error = ScanError.unreadableSidecar(row.detail)
+            case SID_SCAN_INVALID_XMP: state = .blocked; error = XMPPacket.readError(row.detail)
+            default: throw ScanError.invalidResponse
             }
-            let metadata = PreviewLocator.metadata(in: header)
-            var state = Photo.SidecarState.missing
-            do {
-                guard matches.count <= 1, rawsByStem[base.lastPathComponent]?.count == 1 else {
-                    throw ScanError.ambiguousSidecar
-                }
-                if !matches.isEmpty {
-                    guard let data = try SidecarFile.read(sidecar) else { throw ScanError.ambiguousSidecar }
-                    let packet = try XMPPacket(data)
-                    if packet.rating != nil { ratingCount += 1 }
-                    if packet.rating != nil || packet.flag != .none { culls[id] = packet.cull }
-                    state = .existing
-                }
-            } catch {
-                state = .blocked
-                issues.append(Issue(url: sidecar, error: error))
+            if let error { issues.append(Issue(url: sidecar, error: error)) }
+            let id = PhotoID(rawURL: url)
+            guard let orientation = CGImagePropertyOrientation(rawValue: row.orientation),
+                  (-1...5).contains(row.rating), (-1...1).contains(row.flag) else { throw ScanError.invalidResponse }
+            if row.rating >= 0 || row.flag != 0 {
+                let flag: Flag = row.flag == 0 ? .none : row.flag == 1 ? .pick : .reject
+                culls[id] = Cull(rating: Rating(rawValue: Int(row.rating)) ?? .none, flag: flag)
             }
-            photos.append(Photo(id: id, sidecarURL: sidecar, captureDate: metadata.captureDate,
-                                orientation: metadata.orientation, sidecarState: state))
+            let date = row.seconds == .min ? nil : Date(timeIntervalSince1970: Double(row.seconds))
+            photos.append(Photo(id: id, sidecarURL: sidecar, captureDate: date, orientation: orientation, sidecarState: state))
         }
         photos.sort {
-            let left = $0.captureDate ?? .distantFuture
-            let right = $1.captureDate ?? .distantFuture
-            return left == right ? $0.id.rawURL.lastPathComponent < $1.id.rawURL.lastPathComponent : left < right
+            if $0.captureDate == $1.captureDate { return $0.id.rawURL.lastPathComponent < $1.id.rawURL.lastPathComponent }
+            guard let left = $0.captureDate else { return false }
+            guard let right = $1.captureDate else { return true }
+            return left < right
         }
-        let session = Session(folder: folder, photos: photos, culls: culls, autoAdvance: false)
         subfolders.sort { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-        return Scan(session: session, subfolders: subfolders, ratingCount: ratingCount, issues: issues)
-    }
-
-    private static func prefix(of url: URL, limit: Int) throws -> Data {
-        let file = try FileHandle(forReadingFrom: url)
-        defer { try? file.close() }
-        return try file.read(upToCount: limit) ?? Data()
+        try Task.checkCancellation()
+        let session = Session(folder: folder, photos: photos, culls: culls, autoAdvance: false)
+        return Scan(session: session, subfolders: subfolders, ratingCount: result.rating_count, issues: issues)
     }
 }
