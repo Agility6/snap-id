@@ -1,4 +1,5 @@
 import SwiftUI
+import SnapIDCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -39,6 +40,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 @main
 struct SnapIDApp: App {
+    init() { SnapIDEngine.checkABI() }
+
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     private var browser: Browser { delegate.browser }
 

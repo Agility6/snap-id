@@ -159,6 +159,7 @@ private func focus(_ folder: URL, count: Int) async throws {
     if peak > 512 * 1024 * 1024 || samples.sorted()[(samples.count * 9 - 1) / 10] > 60 { exit(1) }
 }
 
+SnapIDEngine.checkABI()
 private var args = CommandLine.arguments.dropFirst()
 if args.first == "--help" { print(usage); exit(0) }
 guard let path = args.popFirst(), !path.hasPrefix("--") else { fail(usage, code: 2) }

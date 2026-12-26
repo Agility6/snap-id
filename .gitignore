@@ -2,5 +2,6 @@
 .build/
 .swiftpm/
 /build/
+/rust/target/
 *.NEF
 *.nef

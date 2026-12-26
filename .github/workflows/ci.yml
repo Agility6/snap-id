@@ -10,6 +10,10 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v6
-      - run: swift build
-      - run: swift test
+      - run: rustup show active-toolchain
+      - run: cargo fmt --manifest-path rust/Cargo.toml --check
+      - run: cargo clippy --locked --manifest-path rust/Cargo.toml --all-targets -- -D warnings
+      - run: cargo test --locked --manifest-path rust/Cargo.toml
+      - run: scripts/swift.sh test
+      - run: scripts/swift.sh test -c release
       - run: scripts/bundle.sh

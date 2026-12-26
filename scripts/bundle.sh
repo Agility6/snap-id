@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-swift build -c release --product SnapID
+scripts/swift.sh build -c release --product SnapID
 bin_dir=$(swift build -c release --show-bin-path)
 app=build/SnapID.app
 mkdir -p "$app/Contents/MacOS"
