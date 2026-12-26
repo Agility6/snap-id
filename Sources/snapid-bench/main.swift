@@ -3,6 +3,7 @@ import SnapIDCore
 
 private let usage = """
 Usage: snapid-bench <folder> [--all] [--expect-size WIDTHxHEIGHT]
+       snapid-bench <folder> --snapshot
        snapid-bench <folder> --scan
        snapid-bench <folder> --focus [count]
        snapid-bench <folder> --replay right@30hz [count]
@@ -163,7 +164,9 @@ if args.first == "--help" { print(usage); exit(0) }
 guard let path = args.popFirst(), !path.hasPrefix("--") else { fail(usage, code: 2) }
 let folder = URL(fileURLWithPath: path, isDirectory: true)
 do {
-    if args.elementsEqual(["--scan"]) {
+    if args.elementsEqual(["--snapshot"]) {
+        try snapshot(folder)
+    } else if args.elementsEqual(["--scan"]) {
         try scan(folder)
     } else if args.first == "--focus" {
         args.removeFirst()

@@ -18,7 +18,13 @@ final class Browser {
     private(set) var session: Session?
     @ObservationIgnored weak var canvas: PhotoCanvasView.Canvas?
     private(set) var frame: Frame? {
-        didSet { canvas?.show(frame) }
+        didSet {
+            canvas?.show(frame)
+            if let opened, frame != nil, canvas?.window != nil {
+                trace("first_frame_ms=\((ProcessInfo.processInfo.systemUptime - opened) * 1000)")
+                self.opened = nil
+            }
+        }
     }
     private(set) var scanning = false
     private(set) var message: String?
@@ -36,6 +42,16 @@ final class Browser {
     @ObservationIgnored private var pixels = 3024
     private static let log = OSLog(subsystem: "app.snapid.SnapID", category: .pointsOfInterest)
 
+    @ObservationIgnored private let replayMode = ProcessInfo.processInfo.environment["SNAPID_AUTOPLAY"]
+    @ObservationIgnored private var opened: TimeInterval?
+    @ObservationIgnored private var replayFolder: URL?
+    @ObservationIgnored private var keyStart: TimeInterval?
+    @ObservationIgnored private var expectedCull: Cull?
+
+    private func trace(_ message: String) {
+        FileHandle.standardOutput.write(Data((message + "\n").utf8))
+    }
+
     var canEdit: Bool {
         guard let frame, !switchingFolder, !quitting else { return false }
         return frame.photo.sidecarState != .blocked && frame.photo.id == selection?.currentPhoto?.id
@@ -44,6 +60,9 @@ final class Browser {
     func finishSaving() async -> Bool {
         quitting = true
         let saved = await saves.flush()
+        if saved, let keyStart, replayFolder != nil {
+            trace("drain_ms=\((ProcessInfo.processInfo.systemUptime - keyStart) * 1000)")
+        }
         if !saved { quitting = false }
         return saved
     }
@@ -75,6 +94,13 @@ final class Browser {
             }
             return
         }
+        let target: URL
+        if replayMode == "save-fixture" {
+            guard replayFolder == nil, folder.path == "/SNAPID-SYNTHETIC-ONLY" else { exit(2) }
+            do { target = try makeReplayFolder() } catch { trace("fixture failed \(error)"); exit(2) }
+            replayFolder = target
+        } else { target = folder }
+        if replayMode != nil { opened = ProcessInfo.processInfo.systemUptime }
         parentFolder = parent
         subfolders = []
         scanTask?.cancel()
@@ -88,7 +114,7 @@ final class Browser {
         issueCount = 0
         scanning = true
         scanTask = Task {
-            let work = Task.detached(priority: .userInitiated) { try FolderScanner.scan(folder) }
+            let work = Task.detached(priority: .userInitiated) { try FolderScanner.scan(target) }
             defer { if !Task.isCancelled { scanning = false } }
             do {
                 let result = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
@@ -207,7 +233,14 @@ final class Browser {
     }
 
     private func startReplayIfRequested() {
-        let mode = ProcessInfo.processInfo.environment["SNAPID_AUTOPLAY"]
+        let mode = replayMode
+        if let replayFolder {
+            autoplay = Task {
+                do { try await replaySaves(in: replayFolder) }
+                catch { trace("replay failed \(error)"); exit(2) }
+            }
+            return
+        }
         if mode == "focus", let count = session?.photos.count {
             autoplay = Task { try? await replayFocus(count: min(count, 40)) }
             return
@@ -234,6 +267,71 @@ final class Browser {
                 window.sendEvent(key)
                 deadline = max(deadline + .nanoseconds(33_333_333), clock.now + .milliseconds(1))
             }
+        }
+    }
+}
+
+
+// scripts/equivalence.py supplies independent synthetic files in a private cwd.
+// Never replay edits in SNAPID_FOLDER or reuse an existing destination.
+extension Browser {
+    private func makeReplayFolder() throws -> URL {
+        let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+        let folder = root.appendingPathComponent("album", isDirectory: true)
+        guard mkdir(folder.path, 0o700) == 0 else { throw CocoaError(.fileWriteFileExists) }
+        for i in 0..<10 {
+            for ext in i.isMultiple(of: 2) ? ["NEF", "xmp"] : ["NEF"] {
+                let name = "frame-\(i).\(ext)"
+                let data = try Data(contentsOf: root.appendingPathComponent(name))
+                try data.write(to: folder.appendingPathComponent(name), options: .withoutOverwriting)
+            }
+        }
+        return folder
+    }
+
+    func ratingUpdated(_ cull: Cull) {
+        guard let expectedCull, expectedCull == cull, let keyStart, let frame else { return }
+        let elapsed = (ProcessInfo.processInfo.systemUptime - keyStart) * 1000
+        trace("edit=\(frame.index) key=\(cull.flag == .reject ? "X" : "4") rating_ms=\(elapsed)")
+        self.expectedCull = nil
+    }
+
+    private func replaySaves(in folder: URL) async throws {
+        try await Task.sleep(for: .milliseconds(500))
+        guard let window = canvas?.window, session?.photos.count == 10, issueCount == 0 else { exit(2) }
+        func key(_ value: String, _ code: UInt16) {
+            let now = ProcessInfo.processInfo.systemUptime
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero,
+                modifierFlags: code == 124 ? [.numericPad, .function] : [], timestamp: now,
+                windowNumber: window.windowNumber, context: nil, characters: value,
+                charactersIgnoringModifiers: value, isARepeat: false, keyCode: code) else { exit(2) }
+            if code != 124 { keyStart = now }
+            window.sendEvent(event)
+        }
+        for i in 0..<10 {
+            while frame?.index != i { try await Task.sleep(for: .milliseconds(1)) }
+            try await Task.sleep(for: .milliseconds(60))
+            guard let frame, canEdit, session?.folder == folder,
+                  frame.photo.id.rawURL == folder.appendingPathComponent("frame-\(i).NEF"),
+                  frame.photo.sidecarURL == folder.appendingPathComponent("frame-\(i).xmp"),
+                  frame.photo.sidecarState == (i.isMultiple(of: 2) ? .existing : .missing),
+                  let contents = canvas?.layer?.sublayers?.first?.contents,
+                  contents as AnyObject === frame.preview.image else { exit(2) }
+            // Sample the actual layer image in sRGB, independent of the cache key.
+            let bitmap = NSBitmapImageRep(cgImage: frame.preview.image)
+            guard let color = bitmap.colorAt(x: 10, y: 10)?.usingColorSpace(.sRGB) else { exit(2) }
+            trace("frame=\(i) red=\(Int((color.redComponent * 255).rounded()))")
+            expectedCull = Cull(rating: .four, flag: i.isMultiple(of: 2) ? .pick : .none)
+            key("4", 21)
+            while expectedCull != nil { try await Task.sleep(for: .milliseconds(1)) }
+            try await Task.sleep(for: .milliseconds(20))
+            guard canEdit, self.frame?.photo.id == frame.photo.id else { exit(2) }
+            expectedCull = Cull(rating: .four, flag: .reject)
+            key("x", 7)
+            if i == 9 { NSApp.terminate(nil); return }
+            while expectedCull != nil { try await Task.sleep(for: .milliseconds(1)) }
+            try await Task.sleep(for: .milliseconds(20))
+            key("\u{F703}", 124)
         }
     }
 }

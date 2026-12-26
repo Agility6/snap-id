@@ -37,6 +37,7 @@ struct RatingBar: View {
             .accessibilityValue(autoAdvance ? "已开启" : "已关闭")
         }
         .buttonStyle(.plain).focusable(false)
+        .onChange(of: cull) { _, value in browser.ratingUpdated(value) }
         .padding(.horizontal, 18).frame(height: 36)
     }
 
