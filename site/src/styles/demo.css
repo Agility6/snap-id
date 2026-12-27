@@ -1,0 +1,206 @@
+#demo { --rail: 72px; font-variant-numeric: tabular-nums }
+#stage {
+  --pad: clamp(28px,6vw,102px);
+  --foot: clamp(20px,3.4vh,42px);
+  --thumb: clamp(66px,6vw,98px);
+  --green: #76f5ad;
+  --red: #ff9287;
+  --wash: #ffffff24;
+  position: relative;
+  isolation: isolate;
+  height: clamp(570px,calc(100svh - var(--mast) - var(--rail)),1000px);
+  overflow: hidden;
+  border-radius: 2px;
+  background: #151617;
+  color: white;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#demo button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 3px }
+#demo button:disabled { opacity: .28; cursor: default }
+#stage button:focus-visible { outline-color: white }
+#viewer, #viewer #photo, #full, .shade, #hands { position: absolute; inset: 0; width: 100%; height: 100% }
+#viewer #photo { display: block; touch-action: pan-y pinch-zoom; cursor: zoom-in; overflow: hidden }
+#photo:focus-visible { outline-offset: -4px }
+#viewer #photo[aria-pressed=true] { cursor: zoom-out }
+#full { object-fit: cover; object-position: var(--anchor,50%) 50% }
+#previous-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; pointer-events: none }
+#photo[aria-pressed=true] .reticle { animation: focus-lock .58s .08s var(--ease) both }
+@keyframes focus-lock {
+  from { transform: scale(1.65); opacity: 0 }
+  55% { transform: scale(.91); color: white }
+  to { transform: scale(1); color: var(--green) }
+}
+#strip b:not(:empty), #strip span:not(:empty), #slogan[aria-pressed=true]::after { animation: badge-in .28s var(--ease) }
+@keyframes badge-in { from { opacity: 0; transform: translateY(5px) scale(.8) } 65% { transform: scale(1.06) } }
+#strip img { transition: opacity .24s }
+.shade { background: linear-gradient(90deg,#0807058c,transparent 58%),linear-gradient(0deg,#090806c9,transparent 32%,transparent 83%,#09080655) }
+.edges { position: absolute; inset: 22px; pointer-events: none; color: #ffffffb8 }
+.edges::before, .edges::after, .reticle::before, .reticle::after {
+  content: ''; position: absolute; inset: 0;
+  background:
+    linear-gradient(currentColor,currentColor) top left / var(--arm,14px) 2px,
+    linear-gradient(currentColor,currentColor) top left / 2px var(--arm,14px),
+    linear-gradient(currentColor,currentColor) bottom right / var(--arm,14px) 2px,
+    linear-gradient(currentColor,currentColor) bottom right / 2px var(--arm,14px);
+  background-repeat: no-repeat;
+}
+.edges::after, .reticle::after { transform: scaleX(-1) }
+#glass {
+  position: absolute; z-index: 1; display: grid; place-items: center; overflow: hidden;
+  width: clamp(150px,19vw,312px); aspect-ratio: 1; border-radius: 50%;
+  transform: translate(-50%,-50%); scale: .77; transform-origin: 0 0; opacity: 0;
+  box-shadow: 0 0 0 2px white,0 0 0 5px #0003,0 12px 38px #0006;
+  pointer-events: none; transition: scale .23s var(--ease),opacity .12s;
+}
+#glass img { position: absolute; max-width: none }
+#photo[aria-pressed=true] #glass { opacity: 1; scale: 1 }
+.ratio { position: absolute; bottom: 9%; background: #101213b8; font: 11px var(--mono); padding: 4px 9px; border-radius: 5px }
+.reticle { width: 24%; aspect-ratio: 1; position: relative; filter: drop-shadow(0 0 3px #0008) }
+
+#pitch {
+  position: absolute; z-index: 2; left: var(--pad); top: calc(48% - var(--thumb) * .4);
+  transform: translateY(-50%); pointer-events: none; text-shadow: 0 2px 19px #0003;
+}
+#stage:has(#hands[hidden]):has(#photo[aria-pressed=true]) #pitch { visibility: hidden }
+#headline { font: 600 min(6.1vw,10.5svh,98px)/1.28 var(--serif); letter-spacing: .015em; white-space: nowrap }
+#pitch .intro { margin-top: clamp(14px,2.6vh,28px); color: #fffffff0; font-size: clamp(15px,1.16vw,19px); line-height: 1.8 }
+#pitch #slogan { position: relative; display: inline-block; font: inherit; letter-spacing: inherit; text-shadow: inherit; pointer-events: auto }
+#slogan .edges { inset: .005em -.16em -.04em; --arm: .14em; color: transparent; transition: color .16s }
+#slogan:is([aria-pressed=true],.aim,:hover,:focus-visible) .edges { color: var(--green) }
+#slogan[aria-pressed=true] .edges { animation: lock .35s var(--ease) }
+@keyframes lock { from { transform: scale(1.06,1.18); opacity: .4 } }
+#slogan[aria-pressed=true]::after {
+  content: '✓ 已保留'; position: absolute; top: -.5em; left: calc(100% + 1.4em);
+  font: 600 13px/1.5 Geist,'PingFang SC',sans-serif; letter-spacing: 0; text-shadow: none;
+  color: #062c17; background: var(--green); padding: 3px 9px; border-radius: 3px;
+}
+
+.chrome, .roll, .hud, #stars, #strip, .transport { display: flex; align-items: center }
+.chrome { position: absolute; z-index: 2; top: 27px; right: 42px; gap: 18px; pointer-events: none; font: 12px var(--mono); text-shadow: 0 1px 4px #0009 }
+#advance { pointer-events: auto; min-height: 32px; font: 500 12px/1.4 Geist,'PingFang SC',sans-serif; text-shadow: inherit }
+#advance i { display: flex; padding: 3px; width: 27px; border-radius: 9px; background: #0005; box-shadow: 0 0 0 1px #fff8 }
+#advance i::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: white; transition: translate .15s }
+#advance[aria-pressed=true] i { background: #07844a }
+#advance[aria-pressed=true] i::before { translate: 11px 0 }
+.dock { display: grid; grid-template-columns: minmax(0,1fr); justify-items: center; position: absolute; inset: auto var(--pad) var(--foot); gap: 16px; pointer-events: none }
+.roll, .hud { pointer-events: auto }
+.hud {
+  gap: 8px; padding: 7px 13px; border-radius: 6px; font-size: 13px; font-weight: 500;
+  background: #141411d9; box-shadow: inset 0 0 0 1px #fff3;
+}
+#demo .hud button { min-height: 31px; padding: 0 9px; gap: 4px; white-space: nowrap }
+.hud button:hover, .hud .aim, .roll > button:hover { background: var(--wash) }
+#demo #stars button { width: 31px; padding: 0; color: #ffffffda }
+#stars button[aria-pressed=true] svg, #pick[aria-pressed=true] svg { color: white; fill: currentColor }
+@media (prefers-reduced-motion: no-preference) {
+  #pick, #reject { transition: transform 150ms var(--ease) }
+  #pick:active, #reject:active { transform: scale(.97); transition-duration: 80ms }
+}
+.hud kbd { font: 11px var(--mono); background: var(--wash); padding: 2px 4px; border: 0; min-width: auto; box-shadow: none }
+#pick[aria-pressed=true] { background: #76f5ad24; color: var(--green) }
+#pick[aria-pressed=true] svg { color: inherit }
+#reject[aria-pressed=true] { background: #ff928721; color: var(--red) }
+.roll { justify-content: center; width: 100%; min-width: 0; gap: 3px }
+.roll > button { width: 30px; min-height: 40px; flex: none }
+#strip { min-width: 0; gap: clamp(6px,.8vw,12px); padding: 6px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain }
+#strip::-webkit-scrollbar { display: none }
+#demo #strip button { position: relative; flex: none; width: var(--thumb); aspect-ratio: 1.5; border-radius: 1px }
+#strip img { border-radius: inherit; width: 100%; height: 100%; object-fit: cover }
+#strip .aim, #strip button:hover { outline: 1px solid white; outline-offset: 2px }
+#strip button[aria-current=true] { outline: 2px solid white; outline-offset: 2px }
+#stage #strip button:focus-visible { outline: 3px solid #ff875a; outline-offset: 2px }
+#strip [data-flag=reject] img { opacity: .35 }
+#strip b, #strip span { position: absolute; bottom: 3px; left: 3px; font-size: 11px; line-height: 17px; font-weight: 560; background: #0c0c0dcc; padding: 0 4px; border-radius: 4px }
+#strip b { left: auto; right: 3px; background: #067542 }
+#strip [data-flag=reject] b { background: #bd3939 }
+#strip span:empty, #strip b:empty { display: none }
+
+.transport { height: var(--rail); justify-content: space-between; gap: 12px; color: var(--muted); font-size: 13px; white-space: nowrap }
+.transport a { margin-left: auto; color: var(--ink); text-underline-offset: 4px }
+#demo #pause-tour { width: 36px; height: 36px; border-radius: 50%; color: var(--ink); background: var(--surface) }
+#pause-tour:hover { box-shadow: 0 0 0 1px var(--edge) }
+#tour-hint { display: inline-flex; align-items: center; gap: 10px; color: var(--ink) }
+#tour-hint kbd { padding: 2px 7px; min-width: 26px; text-align: center; font-weight: 550 }
+#tour-hint .touch, #demo[data-mode=playing] #pause-tour svg:last-child,
+#demo[data-mode=paused] #pause-tour svg:first-child { display: none }
+#demo:is([data-mode=playing],[data-mode=paused]) #tips { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden }
+@media (max-width: 760px), (pointer: coarse) {
+  #tour-hint .touch { display: inline }
+  #tour-hint kbd, #tour-hint .desktop { display: none }
+}
+.transport a:hover { text-decoration: underline }
+
+#hands { pointer-events: none; z-index: 4; overflow: hidden }
+.hand { --tone: #ee602a; position: absolute; left: 0; top: 0; opacity: 0; will-change: transform; transition: opacity .18s }
+.hand svg { position: absolute; left: -3px; top: -3px; width: 32px; height: 35px; fill: var(--tone); stroke: white; stroke-width: 2.25; filter: drop-shadow(0 2px 3px #0006); transform-origin: 3px 3px }
+.hand span { position: absolute; left: 23px; top: 24px; padding: 4px 10px; border-radius: 3px; font: 570 14px/1.4 Geist,'PingFang SC',sans-serif; box-shadow: 0 2px 7px #0002; white-space: nowrap; background: #bc421a }
+.hand.above span { top: auto; bottom: 12px; border-radius: 3px }
+.hand.flip span { left: auto; right: 10px }
+.hand span:empty, .keeping .hand.down span { display: none }
+.marking .hand span { top: auto; bottom: 24px; left: 12px; right: auto; border-radius: 3px }
+.inspecting .hand span { top: auto; bottom: 14px; right: 12px; left: auto; border-radius: 3px }
+.keeping .hand span { top: 4px; left: clamp(45px,6vw,96px); right: auto }
+.hand i { position: absolute; inset: -8px; border-radius: 50%; border: 1.5px solid white; background: var(--tone); opacity: 0 }
+.hand.down svg { animation: press .28s var(--ease) }
+.hand.down i { animation: ring .4s ease-out }
+@keyframes press { from { transform: scale(.74) } 60% { transform: scale(1.12) } }
+@keyframes ring { from { opacity: .7; transform: scale(.4) } to { opacity: 0; transform: scale(3.4) } }
+
+@media (min-width: 761px) and (max-height: 760px) {
+  #demo { --rail: 60px }
+  #stage { --thumb: clamp(68px,6.6vw,84px) }
+  #pitch .intro { margin-top: 16px; font-size: 15px }
+}
+@media (max-width: 1000px) {
+  #demo { --rail: 60px }
+  #tips span { display: none }
+  #stage { --pad: 46px }
+  .dock { inset-inline: 32px }
+}
+@media (max-width: 760px) {
+  #demo { --rail: 56px }
+  #stage { height: calc(100svh - var(--mast) - var(--rail)); min-height: 570px; max-height: 900px; --pad: clamp(24px,7vw,45px); --foot: 22px }
+  #pitch { top: max(var(--pad),8%); transform: none }
+  #headline { font-size: clamp(33px,min(10.5vw,6.4svh),60px) }
+  #pitch .intro { margin-top: 15px; font-size: 13px; line-height: 1.56; max-width: 78vw }
+  #slogan[aria-pressed=true]::after { font-size: 11px; top: -.1em }
+  .chrome { top: auto; bottom: 172px; right: 0; left: 0; justify-content: center; gap: 12px; font-size: 11px }
+  #advance { font-size: 11px }
+  .shade { background: linear-gradient(165deg,#0d0b08cb,transparent 55%),linear-gradient(0deg,#0d0b08db,transparent 48%) }
+  #glass { width: clamp(122px,40vw,170px) }
+  .dock { inset-inline: 12px; gap: 9px }
+  .hud { padding: 4px 7px; gap: 4px }
+  #demo .hud button { padding: 0 6px; font-size: 12px; min-height: 34px }
+  #demo #stars button { width: 27px }
+  .hud kbd { display: none }
+  .roll { gap: 0 }
+  .roll > button { width: 26px }
+  .transport { font-size: 12px; gap: 6px }
+  .hand svg { display: none }
+  .hand::before { content: ''; position: absolute; inset: -13px; border-radius: 50%; background: #f7793dad; border: 2px solid white; box-shadow: 0 1px 6px #0005 }
+  .inspecting .hand.down::before { background: #ff794143 }
+  .hand span { font-size: 12px }
+  .keeping .hand span { top: 11px; left: 53px }
+}
+@media (max-width: 405px) {
+  #demo #stars button { width: 24px }
+  .hud svg { width: 16px; height: 16px }
+  #demo .hud button { padding: 0 4px }
+  .hud { gap: 2px }
+  #tips { font-size: 11px }
+}
+@media (max-width: 355px) {
+  #pick svg, #reject svg, #tips { display: none }
+  #stage { --thumb: 60px }
+}
+@media (max-width: 760px) and (max-height: 690px) {
+  #demo { --rail: 46px }
+  #stage { min-height: 460px; --foot: 13px; --pad: 22px; --thumb: 54px }
+  #pitch { top: var(--pad) }
+  #pitch .intro { font-size: 12px; margin-top: 10px }
+  .chrome { bottom: 146px }
+  .inspecting .hand span { top: -9px; bottom: auto; right: 19px }
+  .dock { gap: 6px }
+  #headline { font-size: clamp(30px,8.8vw,39px) }
+}

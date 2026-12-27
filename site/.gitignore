@@ -1,0 +1,7 @@
+node_modules/
+dist/
+dist-pages/
+.astro/
+.tmp/
+/public/photos1/
+.DS_Store

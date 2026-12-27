@@ -1,0 +1,153 @@
+---
+import Demo from '../components/Demo.astro';
+import Icon from '../components/Icon.astro';
+import { nav, description, measurements, shortcuts, faq } from '../i18n/zh-CN';
+import { asset, gallery } from '../gallery';
+import '../styles/site.css';
+
+const coast = gallery.filter(frame => frame.id === '1362' || frame.id === '1380');
+const sign = gallery.find(frame => frame.id === '2187')!;
+const pick = gallery[0];
+---
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <meta name="description" content={description}/>
+    <meta name="color-scheme" content="light dark"/>
+    <title>SnapID · Mac 上的尼康 RAW 选片工具</title>
+    <link rel="icon" href={asset('snapid.svg')} type="image/svg+xml"/>
+    <script is:inline>
+      try {
+        const theme = localStorage.getItem('theme');
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+      } catch {}
+    </script>
+  </head>
+  <body id="top">
+    <header>
+      <div class="wrap mast">
+        <a href="#top" class="brand"><img src={asset('snapid.svg')} alt="" width="30" height="30"/>SnapID</a>
+        <nav id="nav" aria-label="主导航">
+          {nav.map(([id,label]) => <a href={`#${id}`}>{label}</a>)}
+        </nav>
+        <button id="theme" aria-label="切换外观"><Icon name="system"/><Icon name="sun"/><Icon name="moon"/></button>
+        <a class="availability" href="#download">版本与定价 <Icon name="right" size={16}/></a>
+        <button id="menu" aria-expanded="false" aria-label="导航菜单" aria-controls="nav"><Icon name="menu" size={22}/></button>
+      </div>
+    </header>
+    <main>
+      <Demo/>
+      <section class="inner contact" id="features" aria-labelledby="compare-title">
+        <div class="spread">
+          <h2 id="compare-title">同一片海，留哪张？</h2>
+          <p>一张保留了前景的暖光，另一张看得清岸边的摩天轮。打开 NEF 文件夹，用左右方向键来回比较。SnapID 会提前加载下一张照片的内嵌预览。</p>
+        </div>
+        <div class="diptych">
+          {coast.map((frame,i) => <figure>
+            <img src={frame.src} alt={frame.alt} width="1800" height="1200" loading="lazy"/>
+            <figcaption><code>{frame.file}</code><span>{i ? '海岸与摩天轮' : '暮色里的礁石'}</span></figcaption>
+          </figure>)}
+        </div>
+      </section>
+      <section class="inner inspection" aria-labelledby="detail-title">
+        <figure>
+          <button id="detail" aria-pressed="false" aria-label="查看路牌原图局部">
+            <img loading="lazy" width="1800" height="1200" src={sign.src} alt={sign.alt}/>
+            <img class="detail-crop" loading="lazy" width="1152" height="960" src={asset('photos/2187-detail.webp')} alt="路牌上的 GIVE WAY 与讓字"/>
+            <span aria-hidden="true"><Icon name="plus" size={20}/></span>
+          </button>
+          <figcaption><code>{sign.file}</code><span id="detail-tip">点击查看路牌细节</span></figcaption>
+        </figure>
+        <div>
+          <h2 id="detail-title">焦点落在路牌上</h2>
+          <p>慢门拍下了行人的虚影。要确认路牌上的字够不够清楚，把光标移过去，按住空格查看 100% 预览。松开就回到原来的视图。</p>
+          <p class="fine">这里用一张 JPG 的局部示意。应用里查焦用的是 NEF 内嵌的 JPEG。</p>
+        </div>
+      </section>
+      <section class="inner handoff spread" id="lightroom" aria-labelledby="handoff-title">
+        <div>
+          <h2 id="handoff-title">把星级带进 Lightroom</h2>
+          <p>在 SnapID 里给逆光的那张打四星。把 NEF 和同名的 XMP 放在一起，导入 Lightroom Classic 后，按星级就能找到它。</p>
+          <p class="fine">旗标的双向读写还在验证。如果照片已经导入，<a href="#faq">先看重新读取的注意事项</a>。</p>
+        </div>
+        <figure class="files">
+          <img loading="lazy" width="240" height="160" alt={pick.alt} src={pick.thumb}/>
+          <div><code>DSC_{pick.id}.NEF</code><span>原片不变</span></div>
+          <div><code>DSC_{pick.id}.xmp</code><span aria-label="四星">★★★★</span></div>
+          <figcaption>同名文件示例</figcaption>
+        </figure>
+      </section>
+      <section id="shortcuts" class="inner spread keys" aria-labelledby="key-title">
+        <div>
+          <h2 id="key-title">Mac 快捷键</h2>
+          <p>在上方画布点一张缩略图，就能试用翻片、查焦和打星。按 Esc 退出。⌘0 和 ⌘T 仍由浏览器处理。</p>
+          <a class="back" href="#demo">回到选片画布 <Icon name="up" size={15}/></a>
+        </div>
+        <dl>{shortcuts.map(([keys,label]) => <div><dt>{keys.split(' ').map(key => key==='–' ? ' – ' : <kbd>{key}</kbd>)}</dt><dd>{label}</dd></div>)}</dl>
+      </section>
+      <section id="faq" class="inner spread" aria-labelledby="faq-title">
+        <h2 id="faq-title">常见问题</h2>
+        <div>{faq.map(([q,a]) => <details><summary>{q}<Icon name="plus"/></summary><p>{a}</p></details>)}
+          <details><summary>预览速度是怎么测的？<Icon name="plus"/></summary>
+            <p>以下数据来自旧版 Swift 原型，设备为 Apple M5 Pro，照片来自 Nikon Z6III，存放在本地 SSD。当前版本已换用 Rust 核心，实际显示延迟需要重新测量。</p>
+            {measurements.map(text => <p>{text}</p>)}
+          </details>
+        </div>
+      </section>
+      <section class="inner spread release" id="download" aria-labelledby="release-title">
+        <h2 id="release-title">SnapID for Mac</h2>
+        <div>
+          <p>正在开发，暂未开放下载。需要 macOS 14 或更高版本，目前在 Apple Silicon 上测试。</p>
+          <p id="pricing">计划一次买断，包含一年的功能更新。价格和发布日期尚未确定。</p>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <a href="#top" class="brand"><img src={asset('snapid.svg')} alt="" width="23" height="23"/>SnapID</a>
+      <div class="notes">
+        <details><summary>样片说明</summary>
+          <p>演示使用九张实拍 JPG 的网页副本。照片经过裁切、缩放和 WebP 转换，已移除拍摄元数据。星级和旗标仅供演示。</p>
+          <p>字体许可　<a href={asset('geist-license.txt')}>Geist</a> · <a href={asset('geist-mono-license.txt')}>Geist Mono</a></p>
+        </details>
+        <details><summary>隐私说明</summary><p>SnapID 在本地处理照片，不收集照片或使用数据。网站在浏览器中记住外观设置，手动选片的结果只在当前页面有效。</p></details>
+        <a href="#top">回到顶部 ↑</a>
+      </div>
+    </footer>
+    <script>
+      const html = document.documentElement;
+      const theme = document.querySelector<HTMLButtonElement>('#theme')!;
+      function labelTheme() {
+        const label = html.dataset.theme === 'dark' ? '深色' : html.dataset.theme === 'light' ? '浅色' : '跟随系统';
+        theme.title = `切换外观（当前${label}）`;
+        theme.setAttribute('aria-label', theme.title);
+      }
+      labelTheme();
+      theme.onclick = () => {
+        const system = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        const active = html.dataset.theme;
+        if (active === system) delete html.dataset.theme;
+        else html.dataset.theme = (active ?? system) === 'light' ? 'dark' : 'light';
+        try { localStorage.setItem('theme', html.dataset.theme ?? 'system'); } catch {}
+        labelTheme();
+      };
+      const header = document.querySelector('header')!;
+      const menu = document.querySelector<HTMLButtonElement>('#menu')!;
+      const setMenu = (open:boolean) => {
+        header.classList.toggle('expanded', open);
+        menu.setAttribute('aria-expanded', String(open));
+      };
+      document.addEventListener('click', e => setMenu(menu.contains(e.target as Node) && !header.classList.contains('expanded')));
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && header.classList.contains('expanded')) { setMenu(false); menu.focus(); }
+      });
+      const detail = document.querySelector<HTMLButtonElement>('#detail')!;
+      detail.onclick = () => {
+        const enlarged = detail.getAttribute('aria-pressed') !== 'true';
+        detail.setAttribute('aria-pressed', String(enlarged));
+        document.getElementById('detail-tip')!.textContent = enlarged ? '点击返回全图' : '点击查看路牌细节';
+      };
+    </script>
+  </body>
+</html>
